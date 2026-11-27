@@ -5,3 +5,5 @@ __pycache__/
 *.avi
 *.log
 camera_brightness_profile.json
+dist/
+Python313/

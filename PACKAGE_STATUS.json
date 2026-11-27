@@ -29,5 +29,17 @@
     "4cam_record.py": "E4724D64BCECD245D05B7522A9BFC8EB7FDA8784FB583B782FEEE25330D0FA26",
     "4cam_gui_sdkrec.py": "5ED609DEDF8A4BD704CCD1399A32C7268252FDCC2C7159801B36D05A5691A659",
     "4cam_gui.py": "7F5609F2D325BE87A8EC7EDCC2DF7D0FAD36158F14B875016A736D2C1CCF4FFF"
+  },
+  "installer": {
+    "clean_machine_full_install_tested": false,
+    "python_authenticode_required": true,
+    "python_download": "https://www.python.org/ftp/python/3.13.5/python-3.13.5-amd64.exe",
+    "validation": [
+      "payload extraction and setup ValidateOnly exit 0",
+      "Windows PowerShell syntax passed"
+    ],
+    "version": "1.1.0",
+    "driver_installation": "official vendor wizard",
+    "format": "self-extracting Windows x64 EXE"
   }
 }
