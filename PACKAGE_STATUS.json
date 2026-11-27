@@ -9,9 +9,11 @@
     "public_repositories_checked": 14,
     "matching_paths_found": 0,
     "account": "BoBo1529707515",
-    "uploaded": false,
-    "cli_authenticated": false,
-    "private_repositories_checked": false
+    "uploaded": true,
+    "cli_authenticated": true,
+    "private_repositories_checked": false,
+    "repository_url": "https://github.com/BoBo1529707515/daheng-four-camera-recorder",
+    "visibility": "public"
   },
   "date": "2026-11-27",
   "validation": [
