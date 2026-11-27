@@ -1,0 +1,11 @@
+{
+  "sdk_root": "",
+  "output_dir": "~/Videos/DahengRecordings",
+  "staging_dir": "C:/DahengRecordTemp",
+  "cameras": {
+    "FHX26071319": "左上_TL",
+    "FHX26071318": "右上_TR",
+    "FHX26071320": "左下_BL",
+    "FHX26040753": "右下_BR"
+  }
+}

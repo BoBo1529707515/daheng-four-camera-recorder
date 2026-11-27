@@ -1,0 +1,58 @@
+# 大恒四相机录制系统
+
+Windows 64 位四路相机录制程序，提供 Galaxy SDK 直录、CPU x264 和 NVIDIA NVENC 三种后端。默认启动 Galaxy SDK 直录界面，支持选择相机、定时录制、持续录制、停止保存和四路亮度校准。
+
+## 换电脑使用
+
+1. 将整个文件夹解压到本地，例如 `C:\DahengRecorder`。
+2. 安装 **64 位 Python 3.13**，保留 Python Launcher（`py`）；安装大恒官方 Galaxy SDK，包含 USB3 相机驱动及 Python 开发示例。本机原版使用 SDK v2.6.2606.9121，建议先使用同版。SDK 和驱动需单独安装，本包不含厂家安装程序。
+3. 打开 GalaxyView，确认四台相机能正常出图，然后关闭 GalaxyView，释放设备。
+4. 双击 `install.cmd`，联网安装固定版本依赖。
+5. 编辑 `config.json`：`sdk_root` 填 SDK 的根目录（里面应有 `Development`、`APIDll`），JSON 路径使用 `/`，例如 `C:/Program Files/Daheng Imaging/GalaxySDK`；`output_dir` 设置录像目录；`staging_dir` 必须是可写的纯英文路径，例如 `C:/DahengRecordTemp`。
+6. 双击 `check.cmd` 检查依赖、目录和四台相机序列号。
+7. 双击 `start.cmd`，选择相机、时长和亮度模式，先录制 10 秒，正常点击停止并等待保存完成，播放四路 MP4 后开始实验。
+
+同一套相机搬电脑时，保留 `cameras` 序列号映射；换了相机时，将序列号改成 GalaxyView 或检查脚本显示的新值。中文位置名可以保留。
+
+## 参数与保存
+
+- 相机：原配置 MER2-501-79U3M，2448 × 2048、Mono8。
+- 默认：20 FPS、曝光 20,000 μs、增益 20 dB、每路码率 30 Mbps。
+- 四路按序列号命名为左上、右上、左下、右下；会话目录和 MP4 文件带时间戳。
+- SDK 直录先写入纯英文临时目录，完成关闭后移到录像目录；跨盘也支持复制完成后移除临时文件。为减少收尾时间，建议临时目录与录像目录放在同一磁盘。
+- 自动亮度目标为 56.5；在空场、稳定照明下校准。每路增益保存在程序目录 `camera_brightness_profile.json`。新电脑首次使用建议自动校准。
+- 四路为软件协调启动，非硬件触发同步；逐帧严格同步实验需另配触发信号。
+- 每路 30 Mbps 时四路约 15 MB/s，约 54 GB/小时；留足磁盘空间。四台 5MP 相机建议使用分散的 USB3 控制器和足够内存（建议 16 GB 以上）。
+
+## 其他启动方式
+
+在文件夹内打开终端：
+
+```powershell
+.\.venv\Scripts\python.exe 4cam_gui.py          # CPU 编码
+.\.venv\Scripts\python.exe 4cam_gui_nvenc.py    # NVIDIA GPU 编码
+.\.venv\Scripts\python.exe 4cam_record.py --duration 10
+```
+
+NVENC 需要支持 H.264 编码的 NVIDIA 显卡和驱动；SDK 直录与 CPU 版无需 CUDA、SLEAP 或社交控制模型。SDK 直录界面继承基础界面，安装时仍统一包含 PyAV。
+
+## 常见问题
+
+| 现象 | 处理 |
+|---|---|
+| 找不到 gxipy 或 DLL | 检查 SDK 根目录、Python 开发组件、64 位驱动；运行 check.cmd |
+| 相机离线 | 检查序列号映射、USB3 连接，并关闭其他占用相机的软件 |
+| 相机丢帧或帧率偏低 | 分散 USB 控制器、降低帧率，检查 CPU、内存和磁盘写入速度 |
+| SDK 保存失败 | 临时目录使用纯英文路径，检查目录写入权限与空间 |
+| 新电脑亮度不同 | 空场重新自动校准；校准前保持光源稳定 |
+| NVENC 不可用 | 切换默认 SDK 直录或 CPU 编码 |
+
+## 文件说明
+
+`4cam_gui.py` 为基础界面；`4cam_gui_sdkrec.py` 为 SDK 独立句柄直录；`4cam_gui_nvenc.py` 为 GPU 编码入口；`4cam_record.py` 为命令行录制；`portable_config.py` 负责配置和 SDK 路径；`check_environment.py` 为环境检查。
+
+移植版沿用现用录制代码，只对路径、相机映射和跨盘收尾作移植调整。原机器程序保持原样。来源和验证结果见 `PACKAGE_STATUS.json`。
+
+## GitHub
+
+仓库名称为 `daheng-four-camera-recorder`。安装 Git 与 GitHub CLI 后，先运行 `gh auth login`，再双击 `publish_github.cmd`，将创建公有仓库并推送本包。若同名仓库已存在，请先确认其内容再选择更新，不要重复创建。
