@@ -41,7 +41,7 @@ try {
     Write-Host '[2/4] Installing recorder dependencies...'
     $venvPython=Join-Path $appDir '.venv/Scripts/python.exe'
     if(-not(Test-Path -LiteralPath $venvPython)){Run-Checked $python @('-m','venv',(Join-Path $appDir '.venv'))}
-    Run-Checked $venvPython @('-m','pip','install','--only-binary=:all:','-r',(Join-Path $appDir 'requirements.txt'))
+    Run-Checked $venvPython @('-m','pip','install','--timeout','120','--retries','5','--only-binary=:all:','-r',(Join-Path $appDir 'requirements.txt'))
     Write-Host '[3/4] Finding Galaxy SDK...'
     $configPath=Join-Path $appDir 'config.json'
     $cfg=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
