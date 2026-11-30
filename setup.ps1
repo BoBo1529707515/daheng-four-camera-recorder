@@ -3,12 +3,24 @@ $ErrorActionPreference='Stop'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Windows.Forms
 $appDir=$PSScriptRoot
+. (Join-Path $appDir 'sdk_discovery.ps1')
 $log=Join-Path $appDir 'install.log'
+. (Join-Path $appDir 'sdk_discovery.ps1')
+function Assert-BundledFiles {
+    $manifest=Get-Content -LiteralPath (Join-Path $appDir 'vendor_manifest.json') -Raw | ConvertFrom-Json
+    foreach($entry in $manifest.files){
+        $file=Join-Path $appDir $entry.path
+        if(-not [IO.File]::Exists($file)){throw "Missing bundled file: $($entry.path)"}
+        if((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $entry.sha256){throw "Bundled file checksum mismatch: $($entry.path)"}
+    }
+}
 if($ValidateOnly){
     foreach($name in @('requirements.txt','config.json','4cam_gui_sdkrec.py','portable_config.py')) {
         if(-not(Test-Path -LiteralPath (Join-Path $appDir $name))){throw "Missing $name"}
     }
     Get-Content -LiteralPath (Join-Path $appDir 'config.json') -Raw | ConvertFrom-Json | Out-Null
+    Assert-BundledFiles
+    Find-GalaxySdk @('Q:/missing-sdk') | Out-Null
     Write-Output 'Installer payload validation passed.'
     exit 0
 }
@@ -19,6 +31,7 @@ function Run-Checked($exe,$arguments){
 }
 try {
     if(-not [Environment]::Is64BitOperatingSystem){throw '64-bit Windows is required.'}
+    Assert-BundledFiles
     Write-Host '[1/4] Preparing Python 3.13...'
     $pythonCandidates=@((Join-Path $appDir 'Python313/python.exe'),(Join-Path $env:LOCALAPPDATA 'Programs/Python/Python313/python.exe'))
     $python=$null
@@ -29,10 +42,7 @@ try {
         }
     }
     if(-not $python){
-        $installer=Join-Path $appDir 'python-3.13.5-amd64.exe'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://www.python.org/ftp/python/3.13.5/python-3.13.5-amd64.exe' -OutFile $installer
-        $signature=Get-AuthenticodeSignature -LiteralPath $installer
-        if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Python Software Foundation'){throw 'Python installer signature verification failed.'}
+        $installer=Join-Path $appDir 'vendor/python-3.13.5-amd64.exe'
         $pythonDir=Join-Path $appDir 'Python313'
         $proc=Start-Process -FilePath $installer -ArgumentList @('/passive','InstallAllUsers=0','Include_launcher=0','Include_test=0','PrependPath=0',('TargetDir="'+$pythonDir+'"')) -Wait -PassThru
         if($proc.ExitCode -notin @(0,3010)){throw "Python installation failed: $($proc.ExitCode)"}
@@ -41,20 +51,18 @@ try {
     Write-Host '[2/4] Installing recorder dependencies...'
     $venvPython=Join-Path $appDir '.venv/Scripts/python.exe'
     if(-not(Test-Path -LiteralPath $venvPython)){Run-Checked $python @('-m','venv',(Join-Path $appDir '.venv'))}
-    Run-Checked $venvPython @('-m','pip','install','--timeout','120','--retries','5','--only-binary=:all:','-r',(Join-Path $appDir 'requirements.txt'))
+    Run-Checked $venvPython @('-m','pip','install','--no-index','--find-links',(Join-Path $appDir 'vendor/wheels'),'--only-binary=:all:','-r',(Join-Path $appDir 'requirements.txt'))
     Write-Host '[3/4] Finding Galaxy SDK...'
     $configPath=Join-Path $appDir 'config.json'
     $cfg=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-    $sdkCandidates=@($cfg.sdk_root,$env:GALAXY_SDK_ROOT,'E:/GalaxySDK/GalaxySDK','C:/Program Files/Daheng Imaging/GalaxySDK','C:/Program Files (x86)/Daheng Imaging/GalaxySDK')
-    foreach($parent in @('C:/Program Files/Daheng Imaging','C:/Program Files (x86)/Daheng Imaging')){
-        if(Test-Path -LiteralPath $parent){$sdkCandidates+=@(Get-ChildItem -LiteralPath $parent -Directory | Select-Object -ExpandProperty FullName)}
-    }
-    $sdk=$sdkCandidates | Where-Object {$_ -and (Test-Path -LiteralPath (Join-Path $_ 'Development/Samples/Python/gxipy'))} | Select-Object -First 1
+    $sdk=Find-GalaxySdk @($cfg.sdk_root)
     if(-not $sdk){
-        [Windows.Forms.MessageBox]::Show('请选择已安装 Galaxy SDK 的根目录，里面应有 Development 和 APIDll。若尚未安装，取消后将打开大恒官方下载页。','大恒四相机安装') | Out-Null
-        $dialog=New-Object Windows.Forms.FolderBrowserDialog
-        $dialog.Description='选择 Galaxy SDK 根目录'
-        if($dialog.ShowDialog() -eq 'OK' -and (Test-Path -LiteralPath (Join-Path $dialog.SelectedPath 'Development/Samples/Python/gxipy'))){$sdk=$dialog.SelectedPath}
+        $sdkTarget=Join-Path $env:ProgramFiles 'Daheng Imaging/GalaxySDK'
+        [Windows.Forms.MessageBox]::Show('即将安装包内的大恒官方 SDK 和相机驱动。请在厂家向导中保留 USB3 驱动和 Python 开发组件，完成后本程序会自动继续。若系统询问管理员权限，请允许。','安装相机驱动') | Out-Null
+        $vendor=Start-Process -FilePath (Join-Path $appDir 'vendor/GalaxySDKSetup.exe') -ArgumentList @('/SP-',('/DIR="'+$sdkTarget+'"')) -Verb RunAs -Wait -PassThru
+        if($vendor.ExitCode -notin @(0,3010)){throw "Galaxy SDK installation failed or cancelled: $($vendor.ExitCode)"}
+        $sdk=Find-GalaxySdk @($sdkTarget)
+        if(-not $sdk){throw 'Galaxy SDK Python components not found after installation. Rerun the vendor installer with Python samples enabled.'}
     }
     if($sdk){$cfg.sdk_root=$sdk.Replace('\','/')}
     if($cfg.staging_dir -eq 'C:/DahengRecordTemp'){$cfg.staging_dir='C:/Users/Public/DahengRecordTemp'}
@@ -72,9 +80,6 @@ try {
     if($sdk){
         Run-Checked $venvPython @('-c','from portable_config import setup_sdk;print(setup_sdk());import gxipy')
         [Windows.Forms.MessageBox]::Show('安装完成。请双击桌面的“大恒四相机录制”。换相机时修改 config.json 中的序列号。','安装完成') | Out-Null
-    }else{
-        Start-Process 'https://en.daheng-imaging.com/list-58-1.html'
-        [Windows.Forms.MessageBox]::Show('录制软件与快捷方式已安装。请在官网安装 Galaxy Windows SDK（包含 USB3 驱动和 Python 开发组件），然后再次运行本安装程序定位 SDK。','还需安装相机驱动') | Out-Null
     }
 }catch{
     [Windows.Forms.MessageBox]::Show(($_.Exception.Message+"`n安装日志："+$log),'安装未完成') | Out-Null

@@ -7,3 +7,4 @@ __pycache__/
 camera_brightness_profile.json
 dist/
 Python313/
+vendor/

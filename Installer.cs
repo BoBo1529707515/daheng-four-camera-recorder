@@ -23,6 +23,13 @@ class Installer {
                     entry.ExtractToFile(file,true);
                 }
             }
+            foreach(string resource in Assembly.GetExecutingAssembly().GetManifestResourceNames()) {
+                if(!resource.StartsWith("vendor/")) continue;
+                string file=Path.Combine(dir,resource.Replace('/',Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
+                using(FileStream output=File.Create(file)) input.CopyTo(output);
+            }
             ProcessStartInfo info=new ProcessStartInfo("powershell.exe");
             info.Arguments="-NoProfile -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"setup.ps1")+"\""+(validate?" -ValidateOnly":"");
             info.WorkingDirectory=dir;info.UseShellExecute=false;

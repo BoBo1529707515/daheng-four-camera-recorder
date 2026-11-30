@@ -15,7 +15,7 @@
     "repository_url": "https://github.com/BoBo1529707515/daheng-four-camera-recorder",
     "visibility": "public"
   },
-  "date": "2026-11-27",
+  "date": "2026-11-30",
   "validation": [
     "Python compilation passed",
     "all four entry imports passed on Python 3.13.5",
@@ -35,11 +35,16 @@
     "python_authenticode_required": true,
     "python_download": "https://www.python.org/ftp/python/3.13.5/python-3.13.5-amd64.exe",
     "validation": [
-      "payload extraction and setup ValidateOnly exit 0",
-      "Windows PowerShell syntax passed"
+      "Missing PowerShell E drive regression passed",
+      "Windows PowerShell syntax parsed",
+      "Offline wheels installed into fresh isolated venv",
+      "All four entrypoints imported and SDK GUI constructed",
+      "Compiled EXE contains SDK, Python and all six wheels",
+      "Bundled file SHA256 verified"
     ],
-    "version": "1.1.0",
-    "driver_installation": "official vendor wizard",
-    "format": "self-extracting Windows x64 EXE"
+    "version": "1.2.0",
+    "driver_installation": "bundled original Galaxy 2.6.2606.9121 wizard launched automatically; user confirms vendor license and elevation",
+    "format": "self-extracting Windows x64 EXE",
+    "offline": true
   }
 }

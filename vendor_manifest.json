@@ -1,0 +1,47 @@
+{
+  "files": [
+    {
+      "bytes": 243377598,
+      "sha256": "152E6EA4FA1DE0D3A0BB4F9C3CF624BD863A2BD072309CAA613ACA5BB9E4A994",
+      "path": "vendor/GalaxySDKSetup.exe"
+    },
+    {
+      "bytes": 28838672,
+      "sha256": "C1CB40978B28F696B111C36034A1BDEDA17D25E35C74A08EF5E5FF405A63FC20",
+      "path": "vendor/python-3.13.5-amd64.exe"
+    },
+    {
+      "bytes": 28888553,
+      "sha256": "45A35A40B2875BF2F98DE7C952D74D960F92F319734E6D28E03B4C62A49E6F49",
+      "path": "vendor/wheels/av-17.0.0-cp311-abi3-win_amd64.whl"
+    },
+    {
+      "bytes": 12610885,
+      "sha256": "B0544343A702FA80C95AD5D3D608EA3599DD54D4632DF855E4C8D24EB6ECFA1C",
+      "path": "vendor/wheels/numpy-2.2.6-cp313-cp313-win_amd64.whl"
+    },
+    {
+      "bytes": 6978450,
+      "sha256": "0BCE5C4FD0921F99D2E858DC4D4D64193407E1B99478BC5CACECBA2311ABDE51",
+      "path": "vendor/wheels/pillow-11.3.0-cp313-cp313-win_amd64.whl"
+    },
+    {
+      "bytes": 50075158,
+      "sha256": "750B78E4DBA6BDF1607FEBEDC08738E318EA09E9B10AEA9FF0D73073F11F6962",
+      "path": "vendor/wheels/PyQt5_Qt5-5.15.2-py3-none-win_amd64.whl"
+    },
+    {
+      "bytes": 58408,
+      "sha256": "FE8129359F904934BC1BE1EF0BE29BAE96BB35BFC57FA6BB28B71F0CB918E47F",
+      "path": "vendor/wheels/pyqt5_sip-12.20.1-cp313-cp313-win_amd64.whl"
+    },
+    {
+      "bytes": 6865864,
+      "sha256": "BDDE598A3BB95022131A5C9EA62E0A96BD6FB28932CC1619FD7BA211531B7517",
+      "path": "vendor/wheels/PyQt5-5.15.11-cp38-abi3-win_amd64.whl"
+    }
+  ],
+  "sdk_version": "2.6.2606.9121",
+  "python_source": "https://www.python.org/ftp/python/3.13.5/python-3.13.5-amd64.exe",
+  "version": "1.2.0"
+}

@@ -6,16 +6,16 @@ Windows 64 位四路相机录制程序，提供 Galaxy SDK 直录、CPU x264 和
 
 ### 一键安装版
 
-从 GitHub Releases 下载 `DahengRecorderSetup.exe`，双击运行。联网自动准备 Python 3.13、安装固定版本依赖、定位 SDK 并创建桌面快捷方式。软件安装在当前用户的 `%LOCALAPPDATA%/DahengFourCameraRecorder`，不修改系统 PATH；重复安装保留 `config.json`。
+从 GitHub Releases 下载 v1.2.0 的 `DahengRecorderSetup.exe`，双击运行。安装包内置 Python 3.13.5、全部 Python 依赖以及本机使用的大恒 Galaxy SDK 2.6.2606.9121 原厂安装程序，软件安装过程无需联网或自行找驱动。软件安装在当前用户的 `%LOCALAPPDATA%/DahengFourCameraRecorder`，重复安装保留 `config.json` 与亮度校准。
 
-已安装 Galaxy SDK 的电脑可以直接完成；没有驱动时会打开大恒官方下载页，请安装 Galaxy Windows SDK（USB3 驱动和 Python 开发组件），然后再次运行安装程序。厂家驱动安装需要按厂商向导操作。安装日志在软件目录 `install.log`。
+已安装 Galaxy SDK 的电脑自动复用；未安装时自动打开包内的大恒安装向导，按提示允许管理员权限、确认厂家许可，并保留 USB3 驱动和 Python 开发组件。厂商向导关闭后，本安装程序继续完成配置和快捷方式，无需重新运行。安装日志在软件目录 `install.log`。系统如提示重启，按厂商要求重启后再使用。
 
 安装完成后，双击桌面“大恒四相机录制”。同一套相机无需修改序列号；使用其他相机时编辑安装目录中的 `config.json`。安装程序为本项目自行构建，未购买商业代码签名证书。
 
 ### 源码包安装
 
 1. 将整个文件夹解压到本地，例如 `C:\DahengRecorder`。
-2. 安装 **64 位 Python 3.13**，保留 Python Launcher（`py`）；安装大恒官方 Galaxy SDK，包含 USB3 相机驱动及 Python 开发示例。本机原版使用 SDK v2.6.2606.9121，建议先使用同版。SDK 和驱动需单独安装，本包不含厂家安装程序。
+2. 源码方式安装 **64 位 Python 3.13**（保留 Python Launcher），另行安装大恒 Galaxy SDK，包含 USB3 相机驱动及 Python 开发示例。完整 EXE 安装版已经内置这些安装资源。
 3. 打开 GalaxyView，确认四台相机能正常出图，然后关闭 GalaxyView，释放设备。
 4. 双击 `install.cmd`，联网安装固定版本依赖。
 5. 编辑 `config.json`：`sdk_root` 填 SDK 的根目录（里面应有 `Development`、`APIDll`），JSON 路径使用 `/`，例如 `C:/Program Files/Daheng Imaging/GalaxySDK`；`output_dir` 设置录像目录；`staging_dir` 必须是可写的纯英文路径，例如 `C:/DahengRecordTemp`。
