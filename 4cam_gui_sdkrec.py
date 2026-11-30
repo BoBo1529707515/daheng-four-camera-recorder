@@ -127,7 +127,8 @@ class SDKRecorderThread(base.RecorderThread):
         super()._configure(cam)
         sn = str(cam.DeviceSerialNumber.get())
         saved = self._brightness_profile.get("cameras", {}).get(sn, {})
-        initial_gain = float(base.GAIN_DB if self.brightness_mode=='manual' else saved.get("gain_db", base.GAIN_DB))
+        requested_gain=base.CAMERA_SETTINGS.get(sn,{}).get('gain_db',base.GAIN_DB)
+        initial_gain = float(requested_gain if self.brightness_mode=='manual' else saved.get('gain_db',requested_gain))
 
         rdf = cam.get_remote_device_feature_control()
         gain_feat = rdf.get_float_feature("Gain")
@@ -456,7 +457,7 @@ class SDKMainWindow(base.MainWindow):
         mode='auto' if self.auto_brightness_radio.isChecked() else ('manual' if self.manual_brightness_radio.isChecked() else 'last')
         self.preferences.setValue('brightness_mode',mode)
         self.preferences.setValue('brightness_target',self.target_brightness_input.value());self.preferences.sync()
-        self.gain_input.setEnabled(mode=='manual')
+        for widget in self.gain_inputs.values():widget.setEnabled(mode=='manual')
         self.target_brightness_input.setEnabled(mode=='auto')
 
     def _lock_settings(self,locked):

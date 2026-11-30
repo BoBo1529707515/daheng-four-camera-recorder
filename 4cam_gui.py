@@ -53,6 +53,7 @@ OUTPUT_DIR = OUTPUT
 FPS = 20
 EXPOSURE_US = 20000.0
 GAIN_DB = 20.0
+CAMERA_SETTINGS = {}
 BITRATE_MBPS = 30
 PRESET = "fast"
 ACQUISITION_BUFFERS = 64             # 每台约 321 MB，可吸收约 3.2 秒的短时编码阻塞
@@ -207,16 +208,17 @@ class RecorderThread(QThread):
 
     def _configure(self, cam):
         rdf = cam.get_remote_device_feature_control()
+        setting=CAMERA_SETTINGS.get(str(cam.DeviceSerialNumber.get()),{})
         rdf.get_enum_feature("TriggerMode").set("Off")
         rdf.get_enum_feature("ExposureAuto").set("Off")
         exp_feat = rdf.get_float_feature("ExposureTime")
         exp_range = exp_feat.get_range()
-        exp_feat.set(float(max(exp_range["min"], min(EXPOSURE_US, exp_range["max"]))))
+        exp_feat.set(float(max(exp_range["min"], min(setting.get('exposure_us',EXPOSURE_US), exp_range["max"]))))
 
         rdf.get_enum_feature("GainAuto").set("Off")
         gain_feat = rdf.get_float_feature("Gain")
         gain_range = gain_feat.get_range()
-        gain_feat.set(float(max(gain_range["min"], min(GAIN_DB, gain_range["max"]))))
+        gain_feat.set(float(max(gain_range["min"], min(setting.get('gain_db',GAIN_DB), gain_range["max"]))))
 
         rdf.get_enum_feature("PixelFormat").set("Mono8")
         rdf.get_enum_feature("AcquisitionFrameRateMode").set(gx.GxSwitchEntry.ON)
@@ -482,11 +484,16 @@ class MainWindow(QMainWindow):
         self.parameter_group = QGroupBox('采集与录像参数（录制前调整）')
         params = QGridLayout(self.parameter_group)
         self.fps_input = QSpinBox(); self.fps_input.setRange(1,79); self.fps_input.setValue(FPS)
-        self.exposure_input = QDoubleSpinBox(); self.exposure_input.setRange(20,1000000); self.exposure_input.setDecimals(0); self.exposure_input.setValue(EXPOSURE_US); self.exposure_input.setSuffix(' μs')
-        self.gain_input = QDoubleSpinBox(); self.gain_input.setRange(0,24); self.gain_input.setDecimals(1); self.gain_input.setValue(GAIN_DB); self.gain_input.setSuffix(' dB')
         self.bitrate_input = QSpinBox(); self.bitrate_input.setRange(1,100); self.bitrate_input.setValue(BITRATE_MBPS); self.bitrate_input.setSuffix(' Mbps/路')
-        for i,(label,widget) in enumerate([('目标帧率',self.fps_input),('曝光时间',self.exposure_input),('手动增益',self.gain_input),('录像码率',self.bitrate_input)]):
+        for i,(label,widget) in enumerate([('目标帧率',self.fps_input),('录像码率',self.bitrate_input)]):
             params.addWidget(QLabel(label),i//2,(i%2)*2);params.addWidget(widget,i//2,(i%2)*2+1)
+        self.exposure_inputs={};self.gain_inputs={}
+        params.addWidget(QLabel('相机'),1,0);params.addWidget(QLabel('曝光时间'),1,1);params.addWidget(QLabel('手动增益'),1,2)
+        for row,(sn,name) in enumerate(CAM_POSITIONS.items(),2):
+            exposure=QDoubleSpinBox();exposure.setRange(20,1000000);exposure.setDecimals(0);exposure.setValue(EXPOSURE_US);exposure.setSuffix(' μs')
+            gain=QDoubleSpinBox();gain.setRange(0,24);gain.setDecimals(1);gain.setValue(GAIN_DB);gain.setSuffix(' dB')
+            self.exposure_inputs[sn]=exposure;self.gain_inputs[sn]=gain
+            params.addWidget(QLabel(name+' · '+sn),row,0);params.addWidget(exposure,row,1);params.addWidget(gain,row,2,1,2)
         main_layout.addWidget(self.parameter_group)
 
         # ── 控制按钮 ──
@@ -605,9 +612,14 @@ class MainWindow(QMainWindow):
     def _restore_preferences(self):
         self.duration_input.setText(self.preferences.value('duration',''))
         self.output_input.setText(self.preferences.value('output_dir',str(OUTPUT_DIR)))
-        for key,widget in [('fps',self.fps_input),('exposure_us',self.exposure_input),('gain_db',self.gain_input),('bitrate_mbps',self.bitrate_input)]:
-            try:widget.setValue(float(self.preferences.value(key,widget.value())) if isinstance(widget,QDoubleSpinBox) else int(self.preferences.value(key,widget.value())))
+        controls=[('fps',self.fps_input),('bitrate_mbps',self.bitrate_input)]
+        for sn in CAM_POSITIONS:
+            controls.extend([(f'cameras/{sn}/exposure_us',self.exposure_inputs[sn]),(f'cameras/{sn}/gain_db',self.gain_inputs[sn])])
+        for key,widget in controls:
+            fallback=self.preferences.value(key.rsplit('/',1)[-1],widget.value())
+            try:widget.setValue(float(self.preferences.value(key,fallback)) if isinstance(widget,QDoubleSpinBox) else int(self.preferences.value(key,fallback)))
             except (ValueError,TypeError):pass
+        for _,widget in controls:
             widget.valueChanged.connect(self._save_preferences)
         self.duration_input.textChanged.connect(self._save_preferences)
         self.output_input.textChanged.connect(self._save_preferences)
@@ -615,12 +627,16 @@ class MainWindow(QMainWindow):
     def _save_preferences(self,*_):
         self.preferences.setValue('duration',self.duration_input.text())
         self.preferences.setValue('output_dir',self.output_input.text())
-        for key,widget in [('fps',self.fps_input),('exposure_us',self.exposure_input),('gain_db',self.gain_input),('bitrate_mbps',self.bitrate_input)]:self.preferences.setValue(key,widget.value())
+        for key,widget in [('fps',self.fps_input),('bitrate_mbps',self.bitrate_input)]:self.preferences.setValue(key,widget.value())
+        for sn in CAM_POSITIONS:
+            self.preferences.setValue(f'cameras/{sn}/exposure_us',self.exposure_inputs[sn].value())
+            self.preferences.setValue(f'cameras/{sn}/gain_db',self.gain_inputs[sn].value())
         self.preferences.sync()
 
     def _apply_parameters(self):
-        global FPS,EXPOSURE_US,GAIN_DB,BITRATE_MBPS
-        FPS=self.fps_input.value();EXPOSURE_US=self.exposure_input.value();GAIN_DB=self.gain_input.value();BITRATE_MBPS=self.bitrate_input.value()
+        global FPS,BITRATE_MBPS,CAMERA_SETTINGS
+        FPS=self.fps_input.value();BITRATE_MBPS=self.bitrate_input.value()
+        CAMERA_SETTINGS={sn:dict(exposure_us=self.exposure_inputs[sn].value(),gain_db=self.gain_inputs[sn].value()) for sn in CAM_POSITIONS}
         self._save_preferences()
 
     def _lock_settings(self,locked):
@@ -659,8 +675,9 @@ class MainWindow(QMainWindow):
             return
 
         # 创建实验子文件夹
-        if self.exposure_input.value()>1000000/self.fps_input.value():
-            QMessageBox.warning(self,'曝光与帧率不匹配','曝光时间不能超过一帧时长；请降低曝光或帧率。')
+        invalid=[CAM_POSITIONS[sn] for sn in selected if self.exposure_inputs[sn].value()>1000000/self.fps_input.value()]
+        if invalid:
+            QMessageBox.warning(self,'曝光与帧率不匹配','、'.join(invalid)+'：曝光时间不能超过一帧时长；请降低曝光或帧率。')
             return
         if not self.output_input.text().strip():
             QMessageBox.warning(self,'请选择保存目录','保存目录不能为空。')
@@ -682,7 +699,7 @@ class MainWindow(QMainWindow):
             suffix += 1
         try:
             self.session_dir.mkdir(parents=True)
-            (self.session_dir/'recording_settings.json').write_text(json.dumps(dict(fps=FPS,exposure_us=EXPOSURE_US,manual_gain_db=GAIN_DB,bitrate_mbps=BITRATE_MBPS,duration_s=duration,cameras=selected,encoder=ENCODER_LABEL,**self._extra_recording_settings()),ensure_ascii=False,indent=2),encoding='utf8')
+            (self.session_dir/'recording_settings.json').write_text(json.dumps(dict(fps=FPS,camera_settings={sn:CAMERA_SETTINGS[sn] for sn in selected},bitrate_mbps=BITRATE_MBPS,duration_s=duration,cameras=selected,encoder=ENCODER_LABEL,**self._extra_recording_settings()),ensure_ascii=False,indent=2),encoding='utf8')
         except Exception as e:
             QMessageBox.critical(self, "无法创建输出目录", str(e))
             return
