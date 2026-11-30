@@ -127,7 +127,7 @@ class SDKRecorderThread(base.RecorderThread):
         super()._configure(cam)
         sn = str(cam.DeviceSerialNumber.get())
         saved = self._brightness_profile.get("cameras", {}).get(sn, {})
-        initial_gain = float(saved.get("gain_db", base.GAIN_DB))
+        initial_gain = float(base.GAIN_DB if self.brightness_mode=='manual' else saved.get("gain_db", base.GAIN_DB))
 
         rdf = cam.get_remote_device_feature_control()
         gain_feat = rdf.get_float_feature("Gain")
@@ -279,7 +279,7 @@ class SDKRecorderThread(base.RecorderThread):
             record_param.width = width
             record_param.height = height
             record_param.frame_rate = base.FPS
-            record_param.bit_rate = BITRATE_KBPS
+            record_param.bit_rate = base.BITRATE_MBPS * 1000
             record_param.video_path = path_bytes
 
             saver = IndependentVideoSaver(record_param, path_bytes)
@@ -398,20 +398,29 @@ class SDKMainWindow(base.MainWindow):
         cameras = profile.get("cameras", {})
 
         group = QGroupBox("💡 录制前亮度")
+        self.brightness_group=group
         group_layout = QVBoxLayout(group)
         mode_layout = QHBoxLayout()
 
         self.brightness_mode_group = QButtonGroup(self)
         self.reuse_brightness_radio = QRadioButton("沿用上次四路增益")
         self.auto_brightness_radio = QRadioButton(
-            f"自动统一到参考亮度 {REFERENCE_TARGET_MEAN:.1f}"
+            '自动统一亮度'
         )
+        self.manual_brightness_radio=QRadioButton('手动设置增益')
         self.brightness_mode_group.addButton(self.reuse_brightness_radio)
         self.brightness_mode_group.addButton(self.auto_brightness_radio)
+        self.brightness_mode_group.addButton(self.manual_brightness_radio)
         mode_layout.addWidget(self.reuse_brightness_radio)
         mode_layout.addWidget(self.auto_brightness_radio)
+        mode_layout.addWidget(self.manual_brightness_radio)
         mode_layout.addStretch(1)
         group_layout.addLayout(mode_layout)
+        self.target_brightness_input=base.QDoubleSpinBox()
+        self.target_brightness_input.setRange(1,254);self.target_brightness_input.setDecimals(1)
+        try:self.target_brightness_input.setValue(float(self.preferences.value('brightness_target',REFERENCE_TARGET_MEAN)))
+        except (ValueError,TypeError):self.target_brightness_input.setValue(REFERENCE_TARGET_MEAN)
+        target_layout=QHBoxLayout();target_layout.addWidget(QLabel('自动校准目标（0—255 灰度）'));target_layout.addWidget(self.target_brightness_input);target_layout.addStretch();group_layout.addLayout(target_layout)
 
         if cameras:
             self.reuse_brightness_radio.setChecked(True)
@@ -436,11 +445,34 @@ class SDKMainWindow(base.MainWindow):
 
         main_layout = self.centralWidget().layout()
         main_layout.insertWidget(1, group)
+        mode=self.preferences.value('brightness_mode','last' if cameras else 'auto')
+        if mode=='manual':self.manual_brightness_radio.setChecked(True)
+        elif mode=='auto':self.auto_brightness_radio.setChecked(True)
+        for radio in [self.manual_brightness_radio,self.auto_brightness_radio,self.reuse_brightness_radio]:radio.toggled.connect(self._brightness_preferences)
+        self.target_brightness_input.valueChanged.connect(self._brightness_preferences)
+        self._brightness_preferences()
+
+    def _brightness_preferences(self,*_):
+        mode='auto' if self.auto_brightness_radio.isChecked() else ('manual' if self.manual_brightness_radio.isChecked() else 'last')
+        self.preferences.setValue('brightness_mode',mode)
+        self.preferences.setValue('brightness_target',self.target_brightness_input.value());self.preferences.sync()
+        self.gain_input.setEnabled(mode=='manual')
+        self.target_brightness_input.setEnabled(mode=='auto')
+
+    def _lock_settings(self,locked):
+        super()._lock_settings(locked);self.brightness_group.setEnabled(not locked)
+
+    def _apply_parameters(self):
+        global REFERENCE_TARGET_MEAN
+        super()._apply_parameters();REFERENCE_TARGET_MEAN=self.target_brightness_input.value()
+
+    def _extra_recording_settings(self):
+        return dict(brightness_mode=ACTIVE_BRIGHTNESS_MODE,brightness_target=self.target_brightness_input.value())
 
     def _start_recording(self):
         global ACTIVE_BRIGHTNESS_MODE
         ACTIVE_BRIGHTNESS_MODE = (
-            "auto" if self.auto_brightness_radio.isChecked() else "last"
+            'auto' if self.auto_brightness_radio.isChecked() else ('manual' if self.manual_brightness_radio.isChecked() else 'last')
         )
         super()._start_recording()
 

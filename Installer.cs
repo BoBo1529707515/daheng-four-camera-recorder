@@ -18,7 +18,7 @@ class Installer {
                     if(!file.StartsWith(Path.GetFullPath(dir)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new Exception("Invalid archive path");
                     if(entry.FullName.EndsWith("/")) {Directory.CreateDirectory(file);continue;}
                     // Keep user configuration and calibrated gains when reinstalling.
-                    if((entry.Name=="config.json"||entry.Name=="camera_brightness_profile.json")&&File.Exists(file)) continue;
+                    if((entry.Name=="config.json"||entry.Name=="camera_brightness_profile.json"||entry.Name=="user_settings.ini")&&File.Exists(file)) continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(file));
                     entry.ExtractToFile(file,true);
                 }

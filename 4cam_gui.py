@@ -16,6 +16,7 @@ import math
 import queue
 import time
 import threading
+import json
 from pathlib import Path
 from datetime import datetime
 from fractions import Fraction
@@ -38,9 +39,10 @@ import av
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGroupBox, QCheckBox, QPushButton, QLabel, QLineEdit,
-    QProgressBar, QTextEdit, QGridLayout, QFrame, QSizePolicy, QMessageBox
+    QProgressBar, QTextEdit, QGridLayout, QFrame, QSizePolicy, QMessageBox,
+    QFileDialog, QSpinBox, QDoubleSpinBox
 )
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QThread, QSettings
 from PyQt5.QtGui import QFont, QColor, QPalette
 
 # ═══════════════════════════════════════════════════════════════
@@ -392,8 +394,10 @@ class MainWindow(QMainWindow):
         self.valid_recording_checkbox: QCheckBox | None = None
         self.session_dir: Path | None = None
         self._selected_for_run: set[str] = set()
+        self.preferences = QSettings(str(Path(__file__).with_name('user_settings.ini')), QSettings.IniFormat)
 
         self._setup_ui()
+        self._restore_preferences()
         self._detect_cameras()
         self._update_folder_preview()
 
@@ -425,6 +429,7 @@ class MainWindow(QMainWindow):
 
         # 时长
         dur_group = QGroupBox("⏱ 录制时长")
+        self.duration_group=dur_group
         dur_layout = QVBoxLayout()
         btn_layout = QHBoxLayout()
         for secs, label in [
@@ -456,6 +461,13 @@ class MainWindow(QMainWindow):
         # 输出预览
         out_group = QGroupBox("📁 输出")
         out_layout = QVBoxLayout()
+        self.output_input = QLineEdit(str(OUTPUT_DIR))
+        self.output_input.setMinimumWidth(230)
+        self.output_input.textChanged.connect(self._output_changed)
+        out_layout.addWidget(self.output_input)
+        self.browse_button = QPushButton('选择保存目录…')
+        self.browse_button.clicked.connect(self._browse_output)
+        out_layout.addWidget(self.browse_button)
         self.folder_label = QLabel("")
         self.folder_label.setStyleSheet("color: #666; font-size: 11px;")
         out_layout.addWidget(self.folder_label)
@@ -466,6 +478,16 @@ class MainWindow(QMainWindow):
         mid_layout.addWidget(out_group)
 
         main_layout.addLayout(mid_layout)
+
+        self.parameter_group = QGroupBox('采集与录像参数（录制前调整）')
+        params = QGridLayout(self.parameter_group)
+        self.fps_input = QSpinBox(); self.fps_input.setRange(1,79); self.fps_input.setValue(FPS)
+        self.exposure_input = QDoubleSpinBox(); self.exposure_input.setRange(20,1000000); self.exposure_input.setDecimals(0); self.exposure_input.setValue(EXPOSURE_US); self.exposure_input.setSuffix(' μs')
+        self.gain_input = QDoubleSpinBox(); self.gain_input.setRange(0,24); self.gain_input.setDecimals(1); self.gain_input.setValue(GAIN_DB); self.gain_input.setSuffix(' dB')
+        self.bitrate_input = QSpinBox(); self.bitrate_input.setRange(1,100); self.bitrate_input.setValue(BITRATE_MBPS); self.bitrate_input.setSuffix(' Mbps/路')
+        for i,(label,widget) in enumerate([('目标帧率',self.fps_input),('曝光时间',self.exposure_input),('手动增益',self.gain_input),('录像码率',self.bitrate_input)]):
+            params.addWidget(QLabel(label),i//2,(i%2)*2);params.addWidget(widget,i//2,(i%2)*2+1)
+        main_layout.addWidget(self.parameter_group)
 
         # ── 控制按钮 ──
         btn_layout = QHBoxLayout()
@@ -567,11 +589,42 @@ class MainWindow(QMainWindow):
         tag = f"{now:%Y%m%d}_{WEEKDAYS[now.weekday()]}_{now:%H.%M.%S}"
         if self.valid_recording_checkbox and self.valid_recording_checkbox.isChecked():
             tag = f"{tag}_有效"
-        preview = OUTPUT_DIR / tag
+        preview = Path(self.output_input.text().strip()).expanduser() / tag
         self.folder_label.setText(f"→ {preview}")
 
     def _set_duration(self, secs: int):
         self.duration_input.setText(str(secs) if secs > 0 else "")
+
+    def _output_changed(self):
+        if hasattr(self,'folder_label'):self._update_folder_preview()
+
+    def _browse_output(self):
+        folder=QFileDialog.getExistingDirectory(self,'选择录像保存目录',self.output_input.text())
+        if folder:self.output_input.setText(folder)
+
+    def _restore_preferences(self):
+        self.duration_input.setText(self.preferences.value('duration',''))
+        self.output_input.setText(self.preferences.value('output_dir',str(OUTPUT_DIR)))
+        for key,widget in [('fps',self.fps_input),('exposure_us',self.exposure_input),('gain_db',self.gain_input),('bitrate_mbps',self.bitrate_input)]:
+            try:widget.setValue(float(self.preferences.value(key,widget.value())) if isinstance(widget,QDoubleSpinBox) else int(self.preferences.value(key,widget.value())))
+            except (ValueError,TypeError):pass
+            widget.valueChanged.connect(self._save_preferences)
+        self.duration_input.textChanged.connect(self._save_preferences)
+        self.output_input.textChanged.connect(self._save_preferences)
+
+    def _save_preferences(self,*_):
+        self.preferences.setValue('duration',self.duration_input.text())
+        self.preferences.setValue('output_dir',self.output_input.text())
+        for key,widget in [('fps',self.fps_input),('exposure_us',self.exposure_input),('gain_db',self.gain_input),('bitrate_mbps',self.bitrate_input)]:self.preferences.setValue(key,widget.value())
+        self.preferences.sync()
+
+    def _apply_parameters(self):
+        global FPS,EXPOSURE_US,GAIN_DB,BITRATE_MBPS
+        FPS=self.fps_input.value();EXPOSURE_US=self.exposure_input.value();GAIN_DB=self.gain_input.value();BITRATE_MBPS=self.bitrate_input.value()
+        self._save_preferences()
+
+    def _lock_settings(self,locked):
+        for widget in [self.duration_group,self.output_input,self.browse_button,self.parameter_group]:widget.setEnabled(not locked)
 
     def _selected_positions(self) -> dict:
         """返回 {sn: name} 选中的相机"""
@@ -606,21 +659,30 @@ class MainWindow(QMainWindow):
             return
 
         # 创建实验子文件夹
+        if self.exposure_input.value()>1000000/self.fps_input.value():
+            QMessageBox.warning(self,'曝光与帧率不匹配','曝光时间不能超过一帧时长；请降低曝光或帧率。')
+            return
+        if not self.output_input.text().strip():
+            QMessageBox.warning(self,'请选择保存目录','保存目录不能为空。')
+            return
+        self._apply_parameters()
+        output_dir=Path(self.output_input.text().strip()).expanduser()
         now = datetime.now()
         session_tag = f"{now:%Y%m%d}_{WEEKDAYS[now.weekday()]}_{now:%H.%M.%S}"
         if self.valid_recording_checkbox and self.valid_recording_checkbox.isChecked():
             session_tag = f"{session_tag}_有效"
-        self.session_dir = OUTPUT_DIR / session_tag
+        self.session_dir = output_dir / session_tag
         suffix = 1
         while self.session_dir.exists():
             base_tag = f"{now:%Y%m%d}_{WEEKDAYS[now.weekday()]}_{now:%H.%M.%S}"
             if self.valid_recording_checkbox and self.valid_recording_checkbox.isChecked():
                 base_tag = f"{base_tag}_有效"
             session_tag = f"{base_tag}_{suffix}"
-            self.session_dir = OUTPUT_DIR / session_tag
+            self.session_dir = output_dir / session_tag
             suffix += 1
         try:
             self.session_dir.mkdir(parents=True)
+            (self.session_dir/'recording_settings.json').write_text(json.dumps(dict(fps=FPS,exposure_us=EXPOSURE_US,manual_gain_db=GAIN_DB,bitrate_mbps=BITRATE_MBPS,duration_s=duration,cameras=selected,encoder=ENCODER_LABEL,**self._extra_recording_settings()),ensure_ascii=False,indent=2),encoding='utf8')
         except Exception as e:
             QMessageBox.critical(self, "无法创建输出目录", str(e))
             return
@@ -648,6 +710,7 @@ class MainWindow(QMainWindow):
 
         # 启动录制线程
         self.recorder_thread = RecorderThread(selected, self.session_dir, session_tag, duration)
+        self._lock_settings(True)
         self.recorder_thread.status_update.connect(self._on_status_update)
         self.recorder_thread.recording_finished.connect(self._on_recording_finished)
         self.recorder_thread.start()
@@ -676,6 +739,7 @@ class MainWindow(QMainWindow):
 
     def _on_recording_finished(self, success: bool, message: str):
         # 恢复 UI
+        self._lock_settings(False)
         self.stop_btn.setEnabled(False)
         self.progress_bar.setVisible(False)
         if hasattr(self, '_progress_timer'):
@@ -699,6 +763,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, title, message)
 
     def closeEvent(self, event):
+        self._save_preferences()
         if self.recorder_thread and self.recorder_thread.isRunning():
             reply = QMessageBox.question(self, "确认", "录制正在进行中，确定退出？",
                                          QMessageBox.Yes | QMessageBox.No)
@@ -713,6 +778,9 @@ class MainWindow(QMainWindow):
                 event.ignore()
         else:
             event.accept()
+
+    def _extra_recording_settings(self):
+        return {}
 
 
 # ═══════════════════════════════════════════════════════════════
